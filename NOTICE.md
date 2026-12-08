@@ -11,13 +11,13 @@ Fonts: Vazirmatn (SIL OFL 1.1, `desktop/ui/fonts/OFL.txt`). Flag images: flag-ic
 
 ## Changes made to the engine (GPL §5a)
 
-- `internal/config/config.go`: shared relays are off by default.
-- `internal/service/auto_relay.go`: the remote relay manifest list is empty (no download of a relay list).
-- `internal/service/daemon.go`, `internal/service/backup.go`, `cmd/arman-vpn-core/commands.go`: the Firefox account password is never stored; an old stored password is wiped on sign-in.
-- `internal/update/update.go`: the release URL points to this project (`OWNER` placeholder); builds without an update key take no updates.
+The engine's behaviour is unchanged. Only these non-functional edits exist:
+
+- `internal/update/update.go`: the release URL points to this project; builds without an update key take no updates (same as the original without its key).
 - `internal/desktop/programs.go`: `mirza.exe` is registered as one of the app's own programs.
 - Branding strings in `cmd/arman-vpn-core`, `cmd/arman-vpn-tun`, `internal/desktop/platform_other.go`.
 - Removed: the mobile bindings (`core/mobile`).
+- The pinned, checksum-verified WARP engine (`aether.exe`) is bundled in the installer as in the original release.
 
 The interface (`desktop/ui`), the desktop shell (`desktop/src`) and the build workflow are new.
 

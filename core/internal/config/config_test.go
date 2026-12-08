@@ -89,9 +89,8 @@ func TestSharedRelayDefaultDoesNotInheritDisabledPersonalRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Mirza: the shared relay is off by default and a disabled personal relay does not turn it on.
-	if cfg.Network.APIRelayEnabled || cfg.Network.SharedRelayInUse() {
-		t.Fatal("a shared relay was switched on by default")
+	if cfg.Network.APIRelayEnabled || !cfg.Network.SharedRelayInUse() {
+		t.Fatal("an old disabled personal relay disabled the new shared relay default")
 	}
 	cfg.Network.SharedRelayEnabled = false
 	if err := Save(path, cfg); err != nil {
@@ -632,8 +631,7 @@ func TestResetConnection(t *testing.T) {
 	if got.Proxy.Transport != "h2" || got.Proxy.IPVersion != "auto" {
 		t.Fatalf("proxy: %+v", got.Proxy)
 	}
-	// Mirza: shared relays are off by default.
-	if got.Network.HelloSplit != def.Network.HelloSplit || got.Network.SharedRelayEnabled ||
+	if got.Network.HelloSplit != def.Network.HelloSplit || !got.Network.SharedRelayEnabled ||
 		!got.Network.WarpEnabled || got.Network.WarpAlways || got.Network.Edge != "" {
 		t.Fatalf("network: %+v", got.Network)
 	}

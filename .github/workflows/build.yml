@@ -67,6 +67,10 @@ jobs:
         run: |
           if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) } else { $v = (Get-Content desktop/package.json | ConvertFrom-Json).version }
           "version=$v" >> $env:GITHUB_OUTPUT
+      - name: WARP engine (pinned, checksum-verified)
+        uses: ./.github/actions/warp-engine
+        with:
+          platforms: windows-x86_64.zip=windows-x64
       - name: Build the engine
         shell: pwsh
         working-directory: core
@@ -78,6 +82,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'core build failed' }
           go build -trimpath -tags with_gvisor -ldflags "$ld -H windowsgui" -o ../desktop/engine/arman-vpn-tun.exe ./cmd/arman-vpn-tun
           if ($LASTEXITCODE -ne 0) { throw 'tun build failed' }
+          Copy-Item ../third_party/aether/windows-x64/aether.exe ../desktop/engine/aether.exe
       - name: Build the installer
         working-directory: desktop
         run: |

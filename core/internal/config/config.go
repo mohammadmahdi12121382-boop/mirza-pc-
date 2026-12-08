@@ -410,7 +410,7 @@ func Default() Config {
 		},
 		Network: Network{
 			APIRelayEnabled:    true,
-			SharedRelayEnabled: false,
+			SharedRelayEnabled: true,
 			APIRelayECH:        RelayECHOn,
 			GuardianEndpoint:   guardian.DefaultEndpoint,
 			HelloSplit:         hellosplit.Auto,

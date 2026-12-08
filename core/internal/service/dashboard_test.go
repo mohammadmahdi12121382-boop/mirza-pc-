@@ -292,7 +292,7 @@ func TestDashboardSettingsReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved.Network.HelloSplit != config.Default().Network.HelloSplit || saved.Network.SharedRelayEnabled {
+	if saved.Network.HelloSplit != config.Default().Network.HelloSplit || !saved.Network.SharedRelayEnabled {
 		t.Fatalf("not reset: %+v", saved.Network)
 	}
 	if saved.Proxy.Country != "DE" {

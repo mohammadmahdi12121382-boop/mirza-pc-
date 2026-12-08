@@ -297,7 +297,11 @@ func (d *Daemon) importBackup(data []byte) (added, updated int, err error) {
 			return added, updated, err
 		}
 		d.pool.Forget(acc.ID)
-		// Mirza does not import stored passwords from other clients' backups.
+		if password, err := src.Password(from.ID); err == nil {
+			if err := d.store.SetPassword(acc.ID, password); err != nil {
+				logx.Warn("saving the account password failed account=%s err=%s", logx.Email(acc.Name()), logx.Err(err))
+			}
+		}
 		if from.DeviceID != "" {
 			if err := d.store.SaveDevice(acc.ID, from.DeviceID, from.DeviceToken); err != nil {
 				logx.Warn("saving the account's device failed account=%s err=%s", logx.Email(acc.Name()), logx.Err(err))

@@ -54,7 +54,7 @@ type automaticRelays struct {
 func newAutomaticRelays(n config.Network) *automaticRelays {
 	a := &automaticRelays{
 		network:      n,
-		manifestURLs: nil, // Mirza: no remote relay list; relays are only ones the user adds
+		manifestURLs: []string{relayManifestURL, relayManifestMirror},
 		client: &http.Client{
 			Transport:     controlplane.QuickTransport(directWait),
 			Timeout:       relayProbeTimeout,

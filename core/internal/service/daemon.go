@@ -922,10 +922,11 @@ func (d *Daemon) addSignedInAccount(email, password string, token *fxa.TokenResp
 		return accounts.Account{}, err
 	}
 	d.pool.Forget(acc.ID)
-	// Mirza never keeps the account password: the sign-in tokens are enough,
-	// and an account whose tokens were revoked simply asks for it again.
-	_ = password
-	_ = d.store.SetPassword(acc.ID, "") // also wipes a password a previous client stored
+	if password != "" {
+		if err := d.store.SetPassword(acc.ID, password); err != nil {
+			logx.Warn("saving the account password failed account=%s err=%s", logx.Email(acc.Name()), logx.Err(err))
+		}
+	}
 	go d.pool.EnsureDevice(context.Background(), acc.ID)
 	if created {
 		logx.Info("account added account=%s id=%s", logx.Email(acc.Name()), acc.ID)

@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/armanlife/arman-vpn-client/core/internal/accounts"
 	"github.com/armanlife/arman-vpn-client/core/internal/fxa"
 )
 
@@ -154,8 +152,7 @@ func TestBackupImportAddsAndUpdates(t *testing.T) {
 			if creds.RefreshToken != "refresh-one" {
 				t.Errorf("one's token = %q", creds.RefreshToken)
 			}
-			// Mirza never imports a stored password.
-			if password, err := to.store.Password(acc.ID); !errors.Is(err, accounts.ErrNoPassword) {
+			if password, err := to.store.Password(acc.ID); err != nil || password != "password-one" {
 				t.Errorf("one's password = %q, %v", password, err)
 			}
 		case "two@example.com":

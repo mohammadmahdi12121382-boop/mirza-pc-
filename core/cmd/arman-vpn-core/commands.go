@@ -47,8 +47,9 @@ func runAddAccount(paths service.DataPaths) error {
 	if err != nil {
 		return err
 	}
-	_ = password // Mirza never keeps the account password
-	_ = store.SetPassword(acc.ID, "")
+	if err := store.SetPassword(acc.ID, password); err != nil {
+		fmt.Println("Saving the password failed:", err)
+	}
 	list, err := store.List()
 	if err != nil {
 		return err
