@@ -8,6 +8,11 @@ on:
     tags: ['v*']
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish a GitHub release (tag v<version> is created on this commit)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -93,8 +98,10 @@ jobs:
             desktop/dist/SHA256SUMS.txt
           if-no-files-found: error
       - name: Publish release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create $env:GITHUB_REF_NAME desktop/dist/Mirza-Setup-*.exe desktop/dist/SHA256SUMS.txt --title "Mirza $env:GITHUB_REF_NAME" --generate-notes
+        run: |
+          $tag = if ($env:GITHUB_REF -like 'refs/tags/v*') { $env:GITHUB_REF_NAME } else { 'v${{ steps.v.outputs.version }}' }
+          gh release create $tag desktop/dist/Mirza-Setup-*.exe desktop/dist/SHA256SUMS.txt --target $env:GITHUB_SHA --title "Mirza $tag" --generate-notes
