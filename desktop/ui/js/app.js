@@ -4,7 +4,7 @@
 const S = {
   page: "home", lang: "fa", theme: "dark", status: null, failures: 0, booted: false,
   locations: null, accounts: null, config: null, logs: [], logFilter: "", logLevel: "all",
-  serverQuery: "", busy: {}, shell: null,
+  serverQuery: "", busy: {}, shell: null, shield: { info: null, stage: "", rows: null, testing: false },
 };
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -60,7 +60,7 @@ $("#lang").addEventListener("click", (e) => { const b = e.target.closest("button
 $("#about").addEventListener("click", openAbout);
 
 /* ---------------- navigation ---------------- */
-const PAGES = [["home", "home"], ["servers", "globe"], ["accounts", "users"], ["logs", "logs"], ["settings", "tune"]];
+const PAGES = [["home", "home"], ["shield", "shield"], ["servers", "globe"], ["accounts", "users"], ["logs", "logs"], ["settings", "tune"]];
 function renderDock() {
   $("#dock").innerHTML = PAGES.map(([id, ic]) => `<button data-p="${id}" class="${S.page === id ? "on" : ""}" aria-label="${esc(t("nav_" + id))}" title="${esc(t("nav_" + id))}">${ico(ic)}</button>`).join("");
 }
@@ -69,6 +69,7 @@ function go(p) {
   S.page = p; renderDock();
   $$(".page").forEach((x) => x.classList.toggle("on", x.id === "p-" + p));
   $("main").scrollTop = 0;
+  if (p === "shield") loadShield();
   if (p === "servers") loadServers();
   if (p === "accounts") loadAccounts();
   if (p === "logs") paintLogs();
@@ -153,9 +154,75 @@ async function togglePower() {
   if ((S.status.accounts?.total || 0) === 0) { go("accounts"); return; }
   const on = ["on", "sleeping"].includes(phase());
   S.busy.power = true; applyHome();
-  try { await api("POST", "/api/power", { on: !on }); await delay(600); await pollStatus(); }
+  try { if (on && S.shield.info?.active && window.mirza?.shield) { await window.mirza.shield.set(false); S.shield.info = await window.mirza.shield.get(); } else await api("POST", "/api/power", { on: !on }); await delay(600); await pollStatus(); }
   catch (e) { toast(e.message, "bad"); }
   finally { S.busy.power = false; applyHome(); }
+}
+
+
+/* ---------------- privacy shield ---------------- */
+const SH_OPTS = [["tun", false], ["killswitch", true], ["ipv6", true], ["dns", true], ["webrtc", true], ["location", true], ["timezone", true], ["locale", false]];
+async function loadShield() {
+  if (window.mirza?.shield) { try { S.shield.info = await window.mirza.shield.get(); } catch { /* keep */ } }
+  paintShield();
+}
+function buildShield() {
+  $("#p-shield").innerHTML = `
+    <div><h2 class="h2">${esc(t("shield_title"))}</h2><p class="sub">${esc(t("shield_sub"))}</p></div>
+    <div class="card shieldbox"><button class="glass" id="gsw" role="switch" aria-checked="false" aria-label="${esc(t("shield_title"))}">
+      <span class="gl gl-off">${esc(t("sh_off"))}</span><span class="gl gl-on">${esc(t("sh_on"))}</span>
+      <span class="gknob"><svg class="i gi-off"><use href="#i-moon"/></svg><svg class="i gi-on"><use href="#i-shield"/></svg></span></button>
+      <p class="gstate" id="gstate" aria-live="polite"></p></div>
+    <div class="card"><h3>${ico("tune")}${esc(t("sh_opts"))}</h3><p class="sub" style="margin:-4px 0 6px">${esc(t("sh_opts_sub"))}</p><div id="shOpts"></div></div>
+    <div class="card"><h3>${ico("search")}${esc(t("sh_test"))}</h3><p class="sub" style="margin:-4px 0 12px">${esc(t("sh_test_sub"))}</p>
+      <div id="shRows"></div><button class="btn pri" id="shRun" style="width:100%;margin-top:10px"></button></div>`;
+  $("#gsw").addEventListener("click", toggleShield);
+  $("#shRun").addEventListener("click", runLeakTest);
+  paintShield();
+}
+function paintShield() {
+  if (!$("#gsw")) return;
+  const i = S.shield.info, ok = !!window.mirza?.shield && i?.supported !== false, on = !!i?.active, busy = !!(S.shield.stage || i?.busy);
+  const g = $("#gsw"); g.setAttribute("aria-checked", on); g.dataset.busy = busy ? "1" : "0"; g.disabled = !ok;
+  $("#gstate").textContent = !ok ? t("sh_only_win") : S.shield.stage ? t(S.shield.stage) : on ? t("sh_st_on") : t("sh_st_off");
+  const o = i?.options || {};
+  $("#shOpts").innerHTML = SH_OPTS.map(([k, adm]) => `<label class="opt"><input type="checkbox" data-o="${k}" ${o[k] ? "checked" : ""} ${ok && !busy ? "" : "disabled"}><span class="box">${ico("check")}</span>
+    <span class="grow"><span class="t">${esc(t("o_" + k))}${adm ? `<em class="adm">${esc(t("sh_admin"))}</em>` : ""}</span><span class="s">${esc(t("o_" + k + "_d"))}</span></span></label>`).join("");
+  $$("#shOpts input").forEach((c) => c.addEventListener("change", () => changeOption(c.dataset.o, c.checked)));
+  $("#shRun").textContent = S.shield.testing ? t("sh_running") : t("sh_run"); $("#shRun").disabled = !ok || S.shield.testing;
+  $("#shRows").innerHTML = (S.shield.rows || []).map((r) => `<div class="chk ${r.ok === true ? "good" : r.ok === false ? "bad" : "na"}"><span class="dot">${r.ok === true ? ico("check") : r.ok === false ? "×" : "–"}</span><span class="grow">${esc(t("c_" + r.id))}</span><span class="det">${esc(r.detail || "")}</span></div>`).join("");
+}
+async function toggleShield() {
+  const sh = window.mirza?.shield; if (!sh || S.shield.stage) return;
+  if ((S.status?.accounts?.total || 0) === 0 && !S.shield.info?.active) { go("accounts"); return; }
+  const turnOn = !S.shield.info?.active;
+  S.shield.stage = turnOn ? "sh_st_connect" : "sh_st_off_work"; S.shield.rows = null; paintShield();
+  const phaseTimer = turnOn ? setTimeout(() => { S.shield.stage = "sh_st_apply"; paintShield(); }, 9000) : 0;
+  try {
+    const r = await sh.set(turnOn);
+    if (r.declined) toast(t("sh_declined"), "bad");
+    else if (r.stage === "connect") toast(t("sh_err_connect"), "bad");
+    else if (r.stage === "mode") toast(t("sh_err_mode"), "bad");
+    else if (r.errors?.length && r.errors[0] !== "busy") { toast(t("sh_some_failed") + ": " + r.errors[0], "bad"); }
+    else if (turnOn) toast(r.tz === "unknown" ? t("sh_tz_unknown") : t("sh_on_done"), "good"); else toast(t("sh_off_done"), "good");
+  } catch (e) { toast(e.message, "bad"); }
+  clearTimeout(phaseTimer); S.shield.stage = ""; S.shield.info = await sh.get().catch(() => S.shield.info); paintShield(); pollStatus();
+}
+async function changeOption(k, v) {
+  const sh = window.mirza?.shield; if (!sh) return;
+  const active = !!S.shield.info?.active;
+  if (active) { S.shield.stage = "sh_st_apply"; paintShield(); }
+  try {
+    const r = await sh.options({ [k]: v });
+    if (r?.declined) toast(t("sh_declined"), "bad"); else if (r?.errors?.length) toast(t("sh_some_failed") + ": " + r.errors[0], "bad"); else toast(t("saved"), "good");
+  } catch (e) { toast(e.message, "bad"); }
+  S.shield.stage = ""; S.shield.info = await sh.get().catch(() => S.shield.info); paintShield();
+}
+async function runLeakTest() {
+  const sh = window.mirza?.shield; if (!sh || S.shield.testing) return;
+  S.shield.testing = true; paintShield();
+  try { S.shield.rows = await sh.check(); } catch { S.shield.rows = []; }
+  S.shield.testing = false; paintShield();
 }
 
 /* ---------------- servers ---------------- */
@@ -336,11 +403,11 @@ function openAbout() {
 }
 
 /* ---------------- boot ---------------- */
-function buildAll() { buildHome(); buildServers(); buildAccounts(); buildLogs(); buildSettings(); applyHome(); if (S.booted) go(S.page); }
+function buildAll() { buildHome(); buildShield(); buildServers(); buildAccounts(); buildLogs(); buildSettings(); applyHome(); if (S.booted) go(S.page); }
 (async function boot() {
   S.lang = store.get("mirza.lang") || "fa"; S.theme = store.get("mirza.theme") || "dark";
   window.mirza?.onToast?.((p) => toast(p.text, p.kind));
   if (window.mirza) { try { S.shell = await window.mirza.info(); } catch { /* browser preview */ } }
-  $$("#p-home,#p-servers,#p-accounts,#p-logs,#p-settings").forEach((x) => x.classList.remove("on")); $("#p-home").classList.add("on");
+  $$("#p-home,#p-shield,#p-servers,#p-accounts,#p-logs,#p-settings").forEach((x) => x.classList.remove("on")); $("#p-home").classList.add("on");
   applyLang(); await pollStatus(); setInterval(pollStatus, 2000); startLogs();
 })();

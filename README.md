@@ -10,6 +10,10 @@
 
 موتور شبکه **دقیقاً همان موتور اصلی** است و هیچ رفتاری در آن تغییر نکرده (رله‌ها، ذخیرهٔ حساب، موتور WARP، چرخش حساب‌ها و غیره مثل نسخهٔ اصلی). فقط رابط کاربری، نام و برند «میرزا» و ساخت نصب‌کننده تازه است. جزئیات در [NOTICE.md](NOTICE.md).
 
+## سپر حریم خصوصی (صفحهٔ «سپر»)
+
+یک کلید شیشه‌ای که وصل می‌شود و گزینه‌های تیک‌خوردهٔ زیر را خود برنامه روی ویندوز اجرا و با خاموش کردن برمی‌گرداند: همهٔ ترافیک از تونل (TUN)، قفل قطع‌شدن (فایروال)، بستن IPv6، جلوگیری از نشت DNS، بستن نشت WebRTC مرورگرها، خاموش کردن موقعیت مکانی ویندوز، هماهنگ‌کردن ساعت با کشور خروجی و منطقهٔ سیستم روی آمریکا. این لایه جدا از موتور است. بخش‌های نیازمند ادمین فقط یک تأییدیهٔ UAC می‌خواهند. با خروج از برنامه همه‌چیز برمی‌گردد. IP شناخته‌شدهٔ سرویس و اطلاعات حساب‌ها را نمی‌شود پنهان کرد.
+
 ## ساخت و نصب
 
 1. این پوشه را در یک مخزن GitHub بگذار و در `core/internal/update/update.go` عبارت `OWNER` را با نام کاربری خودت عوض کن.
@@ -38,6 +42,8 @@ GPL-3.0-or-later. جزئیات و اعتبارها در [NOTICE.md](NOTICE.md). 
 Mirza is an open-source Windows desktop client for Mozilla's proxy service, signed in with a Firefox account.
 It has a new orange interface (night/day, Persian/English) on top of the Go engine of
 [`armanlife/firefox-vpn-client`](https://github.com/armanlife/firefox-vpn-client) (GPL-3.0). The engine's behaviour is unchanged from the original; only the interface, the Mirza name/branding and the installer build are new.
+
+**Privacy shield:** a glass switch page that connects and applies the ticked protections on Windows (full tunnel, firewall kill switch, IPv6/DNS/WebRTC leak closing, location off, optional clock/region match), and undoes them when turned off or when Mirza quits. It is separate from the engine.
 
 **Build:** put this folder in a GitHub repository, `OWNER` in `core/internal/update/update.go` is already set to this repository;
 push a tag like `v1.0.0`; GitHub Actions builds `Mirza-Setup-<version>.exe` and `SHA256SUMS.txt` into Releases.

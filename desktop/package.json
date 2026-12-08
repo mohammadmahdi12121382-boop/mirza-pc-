@@ -1,7 +1,7 @@
 {
   "name": "mirza",
   "productName": "Mirza",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Mirza — an open-source desktop client for Mozilla's proxy service",
   "main": "src/main.js",
   "author": "Mirza contributors",
@@ -10,7 +10,7 @@
   "scripts": {
     "dev:ui": "node tools/mock-engine.js",
     "start": "electron .",
-    "test": "node tools/test-bridge.js",
+    "test": "node tools/test-bridge.js && node tools/test-shield.js",
     "dist": "electron-builder --win nsis --x64 --publish never"
   },
   "devDependencies": {

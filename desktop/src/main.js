@@ -5,6 +5,7 @@ const fs = require("fs"), path = require("path"), { spawn } = require("child_pro
 const { startBridge, engineCall } = require("./bridge");
 const { Engine } = require("./engine");
 const updater = require("./updater");
+const { Shield, tzFor } = require("./shield");
 
 const argv = process.argv.slice(1);
 const flag = (n) => argv.some((a) => a === n || a.startsWith(n + "="));
@@ -18,6 +19,7 @@ const DATA_DIR = arg("--data-dir") || path.join(app.getPath("userData"), "engine
 const HIDDEN = (flag("--hidden") || flag("--autostart")) && !flag("--show");
 
 const DEFAULTS = { language: "", autostart: false, startHidden: false, closeAction: "tray" };
+let shield = null;
 let settings = { ...DEFAULTS }, win = null, tray = null, bridge = null, engine = null, quitting = false, lastStatus = null;
 const settingsFile = () => path.join(app.getPath("userData"), "app-settings.json");
 function loadSettings() { try { const raw = JSON.parse(fs.readFileSync(settingsFile(), "utf8")); for (const k of Object.keys(DEFAULTS)) if (typeof raw[k] === typeof DEFAULTS[k]) settings[k] = raw[k]; } catch { /* first run */ } }
@@ -54,7 +56,7 @@ function updateTray() {
   tray.setToolTip(`Mirza · ${tr(on ? "on" : "off")}`);
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: tr("open"), click: showWindow },
-    { label: on ? tr("disconnect") : tr("connect"), enabled: !!lastStatus && (lastStatus.accounts?.total || 0) > 0, click: () => engineCall(DATA_DIR, "POST", "/api/power", { on: !on }) },
+    { label: on ? tr("disconnect") : tr("connect"), enabled: !!lastStatus && (lastStatus.accounts?.total || 0) > 0, click: () => (on && shield?.state.active ? shieldSet(false) : engineCall(DATA_DIR, "POST", "/api/power", { on: !on })) },
     ...(updater.isReady() ? [{ label: tr("upd"), click: () => quit(true) }] : []),
     { type: "separator" }, { label: tr("quit"), click: () => quit() }]));
 }
@@ -69,14 +71,57 @@ function runTun(cmd) {
   });
 }
 async function setMode(mode) {
-  if (!["proxy", "set", "tun"].includes(mode)) return;
-  if (mode === "tun") { const r = await runTun("install"); if (!r.ok) { if (r.code !== 3) win?.webContents.send("shell:toast", { kind: "bad", text: `TUN: ${r.text}` }); return; } }
+  if (!["proxy", "set", "tun"].includes(mode)) return false;
+  if (mode === "tun") { const r = await runTun("install"); if (!r.ok) { if (r.code !== 3) win?.webContents.send("shell:toast", { kind: "bad", text: `TUN: ${r.text}` }); return false; } }
   await engineCall(DATA_DIR, "POST", "/api/system-proxy", { mode: mode === "proxy" ? "clear" : mode });
   setTimeout(tick, 1000);
+  return true;
+}
+
+/* ---------- privacy shield: connect + apply the ticked protections, or undo everything ---------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function waitRunning(ms) {
+  for (let t = 0; t < ms; t += 1000) {
+    const st = await engineCall(DATA_DIR, "GET", "/api/status").catch(() => null);
+    if (st?.state?.phase === "running" && !st.connect_pending) return st;
+    if (st?.connect_failure) return null;
+    await sleep(1000);
+  }
+  return null;
+}
+const exitCountry = () => lastStatus?.exit?.country_code || lastStatus?.proxy?.country_code;
+async function shieldSet(on) {
+  if (!shield || shield.busy) return { ok: false, errors: ["busy"] };
+  shield.busy = true;
+  try {
+    const o = shield.state.options;
+    if (on) {
+      if (!(await setMode(o.tun ? "tun" : "set"))) return { ok: false, stage: "mode", errors: ["mode"] };
+      await engineCall(DATA_DIR, "POST", "/api/power", { on: true }, 8000).catch(() => {});
+      const st = await waitRunning(60000);
+      if (!st) return { ok: false, stage: "connect", errors: ["connect"] };
+      lastStatus = st;
+      const r = await shield.apply(o, tzFor(st.exit?.country_code || st.proxy?.country_code));
+      shield.state.active = r.ok || !r.declined; shield.persist();
+      if (r.declined) { shield.state.active = false; shield.persist(); await shield.revertAll().catch(() => {}); }
+      return { ...r, stage: "apply", tz: !!o.timezone && !tzFor(st.exit?.country_code || st.proxy?.country_code) ? "unknown" : "" };
+    }
+    shield.state.active = false; shield.persist();
+    const r = await shield.revertAll();
+    await engineCall(DATA_DIR, "POST", "/api/power", { on: false }, 8000).catch(() => {});
+    return { ...r, stage: "off" };
+  } finally { shield.busy = false; setTimeout(tick, 800); }
+}
+async function shieldOptions(patch) {
+  shield.setOptions(patch || {});
+  if (!shield.state.active || shield.busy) return { ok: true };
+  shield.busy = true;
+  try { return await shield.apply(shield.state.options, tzFor(exitCountry())); } finally { shield.busy = false; }
 }
 
 async function quit(relaunch = false) {
   if (quitting) return; quitting = true;
+  try { if (shield?.hasLeftovers() || shield?.state.active) { shield.state.active = false; await shield.revertAll(); } } catch { /* best effort */ }
   try { await engine?.stop(); } catch { /* best effort */ }
   tray?.destroy(); tray = null;
   if (updater.install(relaunch)) return;  // installs the downloaded update, then exits
@@ -95,6 +140,13 @@ if (!app.requestSingleInstanceLock()) { app.quit(); } else {
     ipcMain.on("shell:settings", (_e, patch) => saveSettings(patch || {}));
     ipcMain.on("shell:mode", (_e, mode) => setMode(String(mode)));
     ipcMain.on("shell:reveal", () => shell.openPath(DATA_DIR));
+    shield = new Shield({ dir: app.getPath("userData"), exes: [...(fs.existsSync(ENGINE_DIR) ? fs.readdirSync(ENGINE_DIR).filter((f) => /\.exe$/i.test(f)).map((f) => path.join(ENGINE_DIR, f)) : []), process.execPath], log: (m) => console.log(`[mirza] ${m}`) });
+    ipcMain.handle("shield:get", () => shield.info());
+    ipcMain.handle("shield:set", (_e, on) => shieldSet(!!on));
+    ipcMain.handle("shield:options", (_e, patch) => shieldOptions(patch));
+    ipcMain.handle("shield:check", async () => { try { return await shield.check(lastStatus?.exit || null); } catch (e) { return []; } });
+    // A crash can leave the shield's changes behind (a kill switch must never trap the user): undo them at start.
+    if (shield.hasLeftovers() || shield.state.active) { shield.state.active = false; shield.revertAll().catch(() => {}); }
     engine = new Engine({ exe: CORE_EXE, dataDir: DATA_DIR, log: (m) => console.log(`[mirza] ${m}`) });
     engine.start();
     bridge = await startBridge({ uiDir: UI_DIR, dataDir: DATA_DIR });

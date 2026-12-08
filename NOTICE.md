@@ -19,6 +19,8 @@ The engine's behaviour is unchanged. Only these non-functional edits exist:
 - Removed: the mobile bindings (`core/mobile`).
 - The pinned, checksum-verified WARP engine (`aether.exe`) is bundled in the installer as in the original release.
 
+The privacy shield (`desktop/src/shield.js`) is new and separate from the engine.
+
 The interface (`desktop/ui`), the desktop shell (`desktop/src`) and the build workflow are new.
 
 ## Your responsibilities

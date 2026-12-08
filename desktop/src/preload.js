@@ -6,5 +6,6 @@ contextBridge.exposeInMainWorld("mirza", {
   settings: (patch) => ipcRenderer.send("shell:settings", patch),
   setMode: (mode) => ipcRenderer.send("shell:mode", mode),
   reveal: () => ipcRenderer.send("shell:reveal"),
+  shield: { get: () => ipcRenderer.invoke("shield:get"), set: (on) => ipcRenderer.invoke("shield:set", !!on), options: (patch) => ipcRenderer.invoke("shield:options", patch), check: () => ipcRenderer.invoke("shield:check") },
   onToast: (cb) => ipcRenderer.on("shell:toast", (_e, p) => cb(p)),
 });

@@ -43,7 +43,7 @@ jobs:
         working-directory: desktop
         run: |
           for f in src/*.js ui/js/*.js tools/*.js; do node --check "$f"; done
-          node tools/test-bridge.js
+          node tools/test-bridge.js && node tools/test-shield.js
 
   windows:
     needs: test
