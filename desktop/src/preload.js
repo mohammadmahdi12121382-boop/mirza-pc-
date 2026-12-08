@@ -1,0 +1,10 @@
+"use strict";
+// The only calls the page can make into the desktop shell.
+const { contextBridge, ipcRenderer } = require("electron");
+contextBridge.exposeInMainWorld("mirza", {
+  info: () => ipcRenderer.invoke("shell:info"),
+  settings: (patch) => ipcRenderer.send("shell:settings", patch),
+  setMode: (mode) => ipcRenderer.send("shell:mode", mode),
+  reveal: () => ipcRenderer.send("shell:reveal"),
+  onToast: (cb) => ipcRenderer.on("shell:toast", (_e, p) => cb(p)),
+});

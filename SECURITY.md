@@ -1,0 +1,16 @@
+# Security notes
+
+**Verify what you install.** Releases come only from this repository's GitHub Actions; compare the file with `SHA256SUMS.txt`.
+
+**Local trust boundary.** The engine listens on `127.0.0.1` and is protected by a token file in the app's data folder
+(`%APPDATA%\Mirza\engine`). The desktop shell's bridge adds that token; the page never sees it. Anything that can read your
+user profile can read the token, as with any per-user application.
+
+**What leaves the computer** (from the engine's source): Mozilla's accounts/VPN servers, DNS-over-HTTPS resolvers (Cloudflare/Google/Quad9),
+`ip.sb` (exit-IP lookup), connectivity probes (gstatic, msftconnecttest, Cloudflare trace), community routing lists on GitHub (`geosite.dat`, `geoip.dat`, `iran.dat`)
+and flag images. No telemetry.
+
+**Updates.** Auto-update is off. To enable it you must generate an Ed25519 key (`core/tools/sign`), build with
+`-X .../internal/signing.Key=<public>` and sign `SHA256SUMS.txt` in CI. Do not enable it without that.
+
+Report problems privately to the repository owner.

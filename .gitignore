@@ -1,0 +1,6 @@
+node_modules/
+desktop/dist/
+desktop/engine/*.exe
+*.exe
+*.log
+.DS_Store

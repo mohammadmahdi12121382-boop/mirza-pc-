@@ -1,0 +1,40 @@
+{
+  "name": "mirza",
+  "productName": "Mirza",
+  "version": "1.0.0",
+  "description": "Mirza — an open-source desktop client for Mozilla's proxy service",
+  "main": "src/main.js",
+  "author": "Mirza contributors",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "dev:ui": "node tools/mock-engine.js",
+    "start": "electron .",
+    "test": "node tools/test-bridge.js",
+    "dist": "electron-builder --win nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "app.mirza.vpn",
+    "productName": "Mirza",
+    "executableName": "Mirza",
+    "copyright": "GPL-3.0-or-later",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**", "ui/**", "package.json"],
+    "extraResources": [{ "from": "engine", "to": "engine", "filter": ["*.exe"] }],
+    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Mirza-Setup-${version}.${ext}",
+      "shortcutName": "Mirza",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

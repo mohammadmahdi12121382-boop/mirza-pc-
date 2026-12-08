@@ -1,0 +1,100 @@
+# Tests every push; a tag "v1.2.3" also builds the Windows installer and publishes it as a
+# GitHub release together with its SHA-256 checksums. "Run workflow" builds without publishing.
+name: Build Mirza
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - name: Engine
+        working-directory: core
+        run: |
+          go build ./...
+          go vet ./internal/config ./internal/accounts ./internal/service ./internal/update ./internal/fxa
+          go test ./internal/config ./internal/accounts ./internal/service ./internal/fxa ./internal/signing
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Desktop shell and UI
+        working-directory: desktop
+        run: |
+          for f in src/*.js ui/js/*.js tools/*.js; do node --check "$f"; done
+          node tools/test-bridge.js
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/v*') { $v = $env:GITHUB_REF_NAME.Substring(1) } else { $v = (Get-Content desktop/package.json | ConvertFrom-Json).version }
+          "version=$v" >> $env:GITHUB_OUTPUT
+      - name: Build the engine
+        shell: pwsh
+        working-directory: core
+        run: |
+          New-Item -ItemType Directory -Force ../desktop/engine | Out-Null
+          $ld = "-s -w -X github.com/armanlife/arman-vpn-client/core/internal/version.Current=${{ steps.v.outputs.version }}"
+          # No -X ...signing.Key here on purpose: a build without an update key takes no updates.
+          go build -trimpath -ldflags $ld -o ../desktop/engine/arman-vpn-core.exe ./cmd/arman-vpn-core
+          if ($LASTEXITCODE -ne 0) { throw 'core build failed' }
+          go build -trimpath -tags with_gvisor -ldflags "$ld -H windowsgui" -o ../desktop/engine/arman-vpn-tun.exe ./cmd/arman-vpn-tun
+          if ($LASTEXITCODE -ne 0) { throw 'tun build failed' }
+      - name: Build the installer
+        working-directory: desktop
+        run: |
+          npm ci
+          npm version ${{ steps.v.outputs.version }} --no-git-tag-version --allow-same-version
+          npx electron-builder --win nsis --x64 --publish never
+      - name: Checksums
+        shell: pwsh
+        working-directory: desktop/dist
+        run: |
+          Get-ChildItem Mirza-Setup-*.exe | ForEach-Object { "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          Get-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mirza-windows
+          path: |
+            desktop/dist/Mirza-Setup-*.exe
+            desktop/dist/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME desktop/dist/Mirza-Setup-*.exe desktop/dist/SHA256SUMS.txt --title "Mirza $env:GITHUB_REF_NAME" --generate-notes
