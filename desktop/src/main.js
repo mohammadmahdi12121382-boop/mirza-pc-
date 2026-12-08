@@ -4,6 +4,7 @@ const { app, BrowserWindow, Tray, Menu, ipcMain, shell, nativeImage, session } =
 const fs = require("fs"), path = require("path"), { spawn } = require("child_process");
 const { startBridge, engineCall } = require("./bridge");
 const { Engine } = require("./engine");
+const updater = require("./updater");
 
 const argv = process.argv.slice(1);
 const flag = (n) => argv.some((a) => a === n || a.startsWith(n + "="));
@@ -27,7 +28,7 @@ function saveSettings(patch) {
 }
 function applyAutostart() { try { app.setLoginItemSettings({ openAtLogin: settings.autostart, args: settings.startHidden ? ["--autostart", "--hidden"] : ["--autostart", "--show"] }); } catch { /* unsupported */ } }
 
-const T = { fa: { open: "باز کردن میرزا", connect: "اتصال", disconnect: "قطع اتصال", quit: "خروج", on: "وصل", off: "قطع" }, en: { open: "Open Mirza", connect: "Connect", disconnect: "Disconnect", quit: "Quit", on: "Connected", off: "Disconnected" } };
+const T = { fa: { open: "باز کردن میرزا", connect: "اتصال", disconnect: "قطع اتصال", quit: "خروج", upd: "نصب به‌روزرسانی و راه‌اندازی دوباره", updToast: "نسخهٔ تازه آماده است", on: "وصل", off: "قطع" }, en: { open: "Open Mirza", connect: "Connect", disconnect: "Disconnect", quit: "Quit", upd: "Install update and restart", updToast: "A new version is ready", on: "Connected", off: "Disconnected" } };
 const tr = (k) => (T[settings.language === "en" ? "en" : "fa"][k]);
 
 function createWindow() {
@@ -54,6 +55,7 @@ function updateTray() {
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: tr("open"), click: showWindow },
     { label: on ? tr("disconnect") : tr("connect"), enabled: !!lastStatus && (lastStatus.accounts?.total || 0) > 0, click: () => engineCall(DATA_DIR, "POST", "/api/power", { on: !on }) },
+    ...(updater.isReady() ? [{ label: tr("upd"), click: () => quit(true) }] : []),
     { type: "separator" }, { label: tr("quit"), click: () => quit() }]));
 }
 async function tick() { lastStatus = await engineCall(DATA_DIR, "GET", "/api/status"); updateTray(); }
@@ -73,10 +75,12 @@ async function setMode(mode) {
   setTimeout(tick, 1000);
 }
 
-async function quit() {
+async function quit(relaunch = false) {
   if (quitting) return; quitting = true;
   try { await engine?.stop(); } catch { /* best effort */ }
-  tray?.destroy(); tray = null; app.exit(0);
+  tray?.destroy(); tray = null;
+  if (updater.install(relaunch)) return;  // installs the downloaded update, then exits
+  app.exit(0);
 }
 
 if (!app.requestSingleInstanceLock()) { app.quit(); } else {
@@ -95,6 +99,7 @@ if (!app.requestSingleInstanceLock()) { app.quit(); } else {
     engine.start();
     bridge = await startBridge({ uiDir: UI_DIR, dataDir: DATA_DIR });
     createWindow();
+    updater.init(app, () => { updateTray(); win?.webContents.send("shell:toast", { kind: "ok", text: tr("updToast") }); });
     tray = new Tray(nativeImage.createFromPath(path.join(__dirname, "assets", "tray-off.png")).resize({ width: 20, height: 20 }));
     tray.on("click", showWindow); updateTray(); tick(); setInterval(tick, 2500);
   });

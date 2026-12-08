@@ -1,7 +1,7 @@
 {
   "name": "mirza",
   "productName": "Mirza",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Mirza — an open-source desktop client for Mozilla's proxy service",
   "main": "src/main.js",
   "author": "Mirza contributors",
@@ -22,10 +22,35 @@
     "productName": "Mirza",
     "executableName": "Mirza",
     "copyright": "GPL-3.0-or-later",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["src/**", "ui/**", "package.json"],
-    "extraResources": [{ "from": "engine", "to": "engine", "filter": ["*.exe"] }],
-    "win": { "target": [{ "target": "nsis", "arch": ["x64"] }], "icon": "build/icon.ico" },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**",
+      "ui/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "engine",
+        "to": "engine",
+        "filter": [
+          "*.exe"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
     "nsis": {
       "oneClick": false,
       "perMachine": false,
@@ -35,6 +60,17 @@
       "artifactName": "Mirza-Setup-${version}.${ext}",
       "shortcutName": "Mirza",
       "deleteAppDataOnUninstall": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "mohammadmahdi12121382-boop",
+        "repo": "mirza-pc-",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9"
   }
 }
