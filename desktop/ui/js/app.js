@@ -339,6 +339,7 @@ function openAbout() {
 function buildAll() { buildHome(); buildServers(); buildAccounts(); buildLogs(); buildSettings(); applyHome(); if (S.booted) go(S.page); }
 (async function boot() {
   S.lang = store.get("mirza.lang") || "fa"; S.theme = store.get("mirza.theme") || "dark";
+  window.mirza?.onToast?.((p) => toast(p.text, p.kind));
   if (window.mirza) { try { S.shell = await window.mirza.info(); } catch { /* browser preview */ } }
   $$("#p-home,#p-servers,#p-accounts,#p-logs,#p-settings").forEach((x) => x.classList.remove("on")); $("#p-home").classList.add("on");
   applyLang(); await pollStatus(); setInterval(pollStatus, 2000); startLogs();
