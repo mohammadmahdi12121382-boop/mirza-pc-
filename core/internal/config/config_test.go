@@ -89,8 +89,9 @@ func TestSharedRelayDefaultDoesNotInheritDisabledPersonalRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Network.APIRelayEnabled || !cfg.Network.SharedRelayInUse() {
-		t.Fatal("an old disabled personal relay disabled the new shared relay default")
+	// Mirza: the shared relay is off by default and a disabled personal relay does not turn it on.
+	if cfg.Network.APIRelayEnabled || cfg.Network.SharedRelayInUse() {
+		t.Fatal("a shared relay was switched on by default")
 	}
 	cfg.Network.SharedRelayEnabled = false
 	if err := Save(path, cfg); err != nil {
