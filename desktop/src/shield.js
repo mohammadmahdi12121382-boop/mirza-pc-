@@ -9,7 +9,7 @@ const OPTIONS = ["tun", "killswitch", "ipv6", "dns", "webrtc", "location", "time
 const DEFAULT_OPTIONS = { tun: true, killswitch: true, ipv6: true, dns: true, webrtc: true, location: true, timezone: false, locale: false };
 const ADMIN = ["killswitch", "ipv6", "dns", "webrtc", "location", "timezone"];
 const ADMIN_KEYS = /^(fw_|fwcore|ipv6|dns_|webrtc|tz|tzauto|loc_m)/, USER_KEYS = /^(culture|geo|loc_u)/;
-const TUN_ADAPTER = "Arman VPN";
+const TUN_ADAPTER = "Mirza", LEGACY_ADAPTER = "Arman VPN";
 
 // Windows time-zone ids for the exit country (the most populated zone of multi-zone countries).
 const TZ = { us: "Eastern Standard Time", ca: "Eastern Standard Time", gb: "GMT Standard Time", ie: "GMT Standard Time", de: "W. Europe Standard Time", fr: "Romance Standard Time",
@@ -54,9 +54,9 @@ function snippets(ctx) {
     killswitch: [
       `Step fw {if(-not $S.ContainsKey('fw_Domain')){foreach($p in Get-NetFirewallProfile){$S['fw_'+$p.Name]=[string]$p.DefaultOutboundAction};$S['fwcore']=@(Get-NetFirewallRule -DisplayName 'Core Networking - DNS (UDP-Out)' -ErrorAction SilentlyContinue|?{$_.Enabled -eq 'True'}|%{$_.Name})}
 Get-NetFirewallRule -Group MirzaShield -ErrorAction SilentlyContinue|Remove-NetFirewallRule
-$x=@(${exes});$svc=Get-CimInstance Win32_Service -Filter "DisplayName='Arman VPN TUN'" -ErrorAction SilentlyContinue;if($svc){$m=[regex]::Match($svc.PathName,'^"?([^"]+?\\.exe)');if($m.Success){$x+=$m.Groups[1].Value}}
+$x=@(${exes});$svc=Get-CimInstance Win32_Service -Filter "DisplayName='Mirza Network Service' OR DisplayName='Arman VPN TUN'" -ErrorAction SilentlyContinue;if($svc){$m=[regex]::Match($svc.PathName,'^"?([^"]+?\\.exe)');if($m.Success){$x+=$m.Groups[1].Value}}
 foreach($e in $x){if(Test-Path $e){New-NetFirewallRule -DisplayName ('Mirza Shield: '+(Split-Path $e -Leaf)) -Group MirzaShield -Direction Outbound -Program $e -Action Allow -Profile Any|Out-Null}}
-New-NetFirewallRule -DisplayName 'Mirza Shield: tunnel adapter' -Group MirzaShield -Direction Outbound -InterfaceAlias ${q(TUN_ADAPTER)} -Action Allow -Profile Any|Out-Null
+foreach($ia in ${q(TUN_ADAPTER)},${q(LEGACY_ADAPTER)}){New-NetFirewallRule -DisplayName ('Mirza Shield: tunnel adapter '+$ia) -Group MirzaShield -Direction Outbound -InterfaceAlias $ia -Action Allow -Profile Any|Out-Null}
 foreach($n in @($S['fwcore'])){Disable-NetFirewallRule -Name $n}
 Set-NetFirewallProfile -All -DefaultOutboundAction Block}`,
       `Step fw {if($S.ContainsKey('fw_Domain')){foreach($p in 'Domain','Private','Public'){$v=$S['fw_'+$p];if($v -in 'Allow','Block','NotConfigured'){Set-NetFirewallProfile -Name $p -DefaultOutboundAction $v};Drop ('fw_'+$p)}
@@ -160,7 +160,7 @@ class Shield {
 
   // Compares the machine with what an exit in `cc` looks like. Each row: { id, ok: true|false|null, detail }.
   async check(exit) {
-    const script = `$r=@{};try{$r.tz=(tzutil /g)}catch{};try{$r.v6=@(Get-NetAdapterBinding -ComponentID ms_tcpip6|?{$_.Enabled -and $_.Name -ne ${q(TUN_ADAPTER)}}|%{$_.Name})}catch{};try{$r.culture=(Get-Culture).Name;$r.geo=(Get-WinHomeLocation).GeoId}catch{};try{$r.loc=(Get-ItemProperty ${q(LOC_M)} -ErrorAction Stop).Value}catch{};try{$r.fw=@(Get-NetFirewallProfile|%{[string]$_.DefaultOutboundAction})}catch{};try{$r.sm=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -ErrorAction Stop).DisableSmartNameResolution}catch{};try{$r.ip=(Invoke-RestMethod 'https://api.ip.sb/ip' -TimeoutSec 8).ToString().Trim()}catch{$r.ip=$null};$r|ConvertTo-Json -Compress`;
+    const script = `$r=@{};try{$r.tz=(tzutil /g)}catch{};try{$r.v6=@(Get-NetAdapterBinding -ComponentID ms_tcpip6|?{$_.Enabled -and $_.Name -ne ${q(TUN_ADAPTER)}}|%{$_.Name})}catch{};try{$r.culture=(Get-Culture).Name;$r.geo=(Get-WinHomeLocation).GeoId}catch{};try{$r.loc=(Get-ItemProperty ${q(LOC_M)} -ErrorAction Stop).Value}catch{};try{$r.fw=@(Get-NetFirewallProfile|%{[string]$_.DefaultOutboundAction})}catch{};try{$r.sm=(Get-ItemProperty 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient' -ErrorAction Stop).DisableSmartNameResolution}catch{};try{$r.ad=@(Get-NetAdapter|%{@{n=$_.Name;d=$_.InterfaceDescription;s=[string]$_.Status}})}catch{};try{$r.proxy=(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings').ProxyEnable}catch{};try{$r.proc=@(Get-Process|?{$_.Name -match 'mirza|arman|aether'}|%{$_.Name}|Sort-Object -Unique)}catch{};try{$r.routes=@(Get-NetRoute -DestinationPrefix '0.0.0.0/0'|%{@{i=$_.InterfaceAlias;m=$_.RouteMetric}})}catch{};try{$r.dns=@(Get-DnsClientServerAddress -AddressFamily IPv4|?{$_.ServerAddresses}|%{@{i=$_.InterfaceAlias;a=($_.ServerAddresses -join ',')}})}catch{};try{$r.ip=(Invoke-RestMethod 'https://api.ip.sb/ip' -TimeoutSec 8).ToString().Trim()}catch{$r.ip=$null};$r|ConvertTo-Json -Depth 4 -Compress`;
     const r = await this.exec(["-EncodedCommand", encode(script)], { timeout: 30000 });
     let d = {}; try { d = JSON.parse(r.out); } catch { /* leave empty */ }
     const rows = [], want = tzFor(exit?.country_code), blocked = (d.fw || []).every((x) => x === "Block") && (d.fw || []).length > 0;
@@ -171,6 +171,13 @@ class Shield {
     rows.push({ id: "loc", ok: d.loc === "Deny", detail: d.loc || "" });
     rows.push({ id: "lang", ok: d.geo === 244 && /^en-US$/i.test(d.culture || ""), detail: `${d.culture || ""}` });
     rows.push({ id: "fw", ok: blocked, detail: "" });
+    // What a desktop app can see of the tunnel itself.
+    const ads = [].concat(d.ad || []).filter((a) => a && a.s === "Up"), mine = ads.filter((a) => /mirza|arman|wintun|tunnel|vpn|tap/i.test(`${a.n} ${a.d}`));
+    rows.push({ id: "adname", ok: !mine.some((a) => /vpn|tap|tun\b|wintun|wireguard/i.test(a.n)), detail: mine.map((a) => a.n).join(", ") });
+    rows.push({ id: "addesc", ok: mine.some((a) => /wintun|tunnel/i.test(a.d)) ? null : true, detail: mine.map((a) => a.d).join(", ") });
+    rows.push({ id: "proc", ok: null, detail: [].concat(d.proc || []).join(", ") });
+    rows.push({ id: "proxy", ok: d.proxy !== 1, detail: d.proxy === 1 ? "on" : "off" });
+    try { fs.writeFileSync(path.join(this.dir, "shield-report.json"), JSON.stringify({ at: new Date().toISOString(), exit: exit || null, raw: d, rows }, null, 2)); } catch { /* not fatal */ }
     return rows;
   }
 }

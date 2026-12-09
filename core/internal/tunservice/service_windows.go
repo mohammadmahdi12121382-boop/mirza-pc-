@@ -29,8 +29,8 @@ import (
 // executable in its core folder, and installs it from there.
 const (
 	installFolder = "Arman VPN"
-	displayName   = "Arman VPN TUN"
-	description   = "Runs the TUN mode of Arman VPN."
+	displayName   = "Mirza Network Service"
+	description   = "Runs the full-tunnel mode of Mirza."
 	newExeName    = "arman-vpn-tun.new.exe"
 	oldExeName    = "arman-vpn-tun.old.exe"
 )
