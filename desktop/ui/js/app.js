@@ -66,10 +66,10 @@ function renderDock() {
 }
 $("#dock").addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) go(b.dataset.p); });
 function go(p) {
-  S.page = p; renderDock();
+  S.page = p; document.body.dataset.page = p === "home" || p === "shield" ? "dash" : p; renderDock();
   $$(".page").forEach((x) => x.classList.toggle("on", x.id === "p-" + p));
   $("main").scrollTop = 0;
-  if (p === "shield") loadShield();
+  if (p === "shield" || p === "home") loadShield();
   if (p === "servers") loadServers();
   if (p === "accounts") loadAccounts();
   if (p === "logs") paintLogs();
@@ -186,8 +186,8 @@ function paintShield() {
   const g = $("#gsw"); g.setAttribute("aria-checked", on); g.dataset.busy = busy ? "1" : "0"; g.disabled = !ok;
   $("#gstate").textContent = !ok ? t("sh_only_win") : S.shield.stage ? t(S.shield.stage) : on ? t("sh_st_on") : t("sh_st_off");
   const o = i?.options || {};
-  $("#shOpts").innerHTML = SH_OPTS.map(([k, adm]) => `<label class="opt"><input type="checkbox" data-o="${k}" ${o[k] ? "checked" : ""} ${ok && !busy ? "" : "disabled"}><span class="box">${ico("check")}</span>
-    <span class="grow"><span class="t">${esc(t("o_" + k))}${adm ? `<em class="adm">${esc(t("sh_admin"))}</em>` : ""}</span><span class="s">${esc(t("o_" + k + "_d"))}</span></span></label>`).join("");
+  $("#shOpts").innerHTML = SH_OPTS.map(([k, adm]) => `<label class="opt" title="${esc(t("o_" + k + "_d"))}"><input type="checkbox" data-o="${k}" ${o[k] ? "checked" : ""} ${ok && !busy ? "" : "disabled"}><span class="box">${ico("check")}</span>
+    <span class="grow"><span class="t">${esc(t("o_" + k))}${adm ? `<em class="adm" title="${esc(t("sh_admin"))}">${esc(t("sh_admin"))}</em>` : ""}</span><span class="s">${esc(t("o_" + k + "_d"))}</span></span></label>`).join("");
   $$("#shOpts input").forEach((c) => c.addEventListener("change", () => changeOption(c.dataset.o, c.checked)));
   $("#shRun").textContent = S.shield.testing ? t("sh_running") : t("sh_run"); $("#shRun").disabled = !ok || S.shield.testing;
   $("#shRows").innerHTML = (S.shield.rows || []).map((r) => `<div class="chk ${r.ok === true ? "good" : r.ok === false ? "bad" : "na"}"><span class="dot">${r.ok === true ? ico("check") : r.ok === false ? "×" : "–"}</span><span class="grow">${esc(t("c_" + r.id))}</span><span class="det">${esc(r.detail || "")}</span></div>`).join("");
