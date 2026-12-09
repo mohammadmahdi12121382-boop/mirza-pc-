@@ -96,7 +96,10 @@ const encode = (script) => Buffer.from(script, "utf16le").toString("base64");
 
 function ps(args, { timeout = 120000 } = {}) {
   return new Promise((resolve) => {
-    let out = "", err = ""; const c = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", ...args], { windowsHide: true });
+    let out = "", err = "";
+    // stdin is closed up front: a PowerShell that inherits an open pipe can wait for it forever.
+    const exe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+    const c = spawn(fs.existsSync(exe) ? exe : "powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", ...args], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     const t = setTimeout(() => { try { c.kill(); } catch { /* gone */ } }, timeout);
     c.stdout.on("data", (d) => { out += d; }); c.stderr.on("data", (d) => { err += d; });
     c.on("error", (e) => { clearTimeout(t); resolve({ code: -1, out, err: e.message }); });
@@ -112,6 +115,9 @@ class Shield {
     this.state = { active: false, options: { ...DEFAULT_OPTIONS }, saved: {} };
     try { const raw = JSON.parse(fs.readFileSync(this.stateFile, "utf8")); if (raw && typeof raw === "object") { this.state.options = this.clean(raw.options); this.state.saved = raw.saved && typeof raw.saved === "object" ? raw.saved : {}; this.state.active = !!raw.active; } } catch { /* first run */ }
     this.busy = false; this.exec = ps; // exec is replaceable for tests
+  }
+  logRun(scope, r) { // shield.log keeps the last run of each scope so a failure can be diagnosed
+    try { fs.appendFileSync(path.join(this.dir, "shield.log"), `[${new Date().toISOString()}] ${scope} exit=${r.code} ${(r.err || "").trim().slice(0, 600)} ${(r.out || "").trim().slice(0, 300)}\n`); } catch { /* not fatal */ }
   }
   supported() { return process.platform === "win32"; }
   clean(o) { const r = { ...DEFAULT_OPTIONS }; for (const k of OPTIONS) if (o && typeof o[k] === "boolean") r[k] = o[k]; return r; }
@@ -131,7 +137,8 @@ class Shield {
       r = await this.exec(["-Command", cmd], { timeout: 300000 });
       if (r.code === 3) return { ok: false, declined: true, errors: ["administrator approval was declined"] };
     } else r = await this.exec(["-EncodedCommand", b64]);
-    let res; try { res = JSON.parse(fs.readFileSync(this.resultFile, "utf8").replace(/^﻿/, "")); } catch { return { ok: false, errors: [`no result (${(r.err || "").split("\n")[0] || "script did not run"})`] }; }
+    this.logRun(scope, r);
+    let res; try { res = JSON.parse(fs.readFileSync(this.resultFile, "utf8").replace(/^﻿/, "")); } catch { return { ok: false, errors: [`${scope}: no result (exit ${r.code}${r.err ? ", " + r.err.trim().split("\n")[0].slice(0, 160) : ""})`] }; }
     const keep = scope === "admin" ? ADMIN_KEYS : USER_KEYS, saved = res.saved || {};
     for (const k of Object.keys(this.state.saved)) if (keep.test(k)) delete this.state.saved[k];
     for (const k of Object.keys(saved)) if (keep.test(k)) this.state.saved[k] = saved[k];

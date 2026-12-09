@@ -102,8 +102,8 @@ async function shieldSet(on) {
       if (!st) return { ok: false, stage: "connect", errors: ["connect"] };
       lastStatus = st;
       const r = await shield.apply(o, tzFor(st.exit?.country_code || st.proxy?.country_code));
-      shield.state.active = r.ok || !r.declined; shield.persist();
-      if (r.declined) { shield.state.active = false; shield.persist(); await shield.revertAll().catch(() => {}); }
+      shield.state.active = r.ok; shield.persist();
+      if (!r.ok) { shield.state.active = false; shield.persist(); await shield.revertAll().catch(() => {}); }
       return { ...r, stage: "apply", tz: !!o.timezone && !tzFor(st.exit?.country_code || st.proxy?.country_code) ? "unknown" : "" };
     }
     shield.state.active = false; shield.persist();
