@@ -25,7 +25,7 @@ const q = (s) => `'${String(s).replace(/'/g, "''")}'`; // PowerShell single-quot
 const HEAD = (sf, rf) => `$ErrorActionPreference='Stop'
 $sf=${q(sf)};$rf=${q(rf)};$S=@{};$err=@()
 if(Test-Path $sf){try{$j=Get-Content $sf -Raw|ConvertFrom-Json;foreach($p in $j.saved.PSObject.Properties){$S[$p.Name]=$p.Value}}catch{}}
-function Step($n,[scriptblock]$b){try{& $b}catch{$script:err+="${n}: $($_.Exception.Message)"}}
+function Step($n,[scriptblock]$b){try{& $b}catch{$script:err+="\${n}: $($_.Exception.Message)"}}
 function Drop($k){if($S.ContainsKey($k)){$S.Remove($k)}}
 function RegSet($k,$n,$v,$t){if(-not (Test-Path $k)){New-Item $k -Force|Out-Null};Set-ItemProperty -Path $k -Name $n -Value $v -Type $t}
 function RegGet($k,$n){try{(Get-ItemProperty -Path $k -Name $n -ErrorAction Stop).$n}catch{$null}}
