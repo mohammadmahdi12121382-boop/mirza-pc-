@@ -24,6 +24,11 @@ ok("a hostile time-zone value cannot break out of its quotes", () => {
 ok("no double-quoted PowerShell string has a `$name:` (that is a scope-qualified variable and a parse error)", () => {
   for (const sc of ["admin", "user"]) for (const o of [all, none]) for (const m of buildScript(sc, o, ctx).matchAll(/"[^"\n]*"/g)) assert(!/\$\w+:/.test(m[0]), m[0]);
 });
+ok("the kill switch refuses to start without the tunnel adapter, and only allows adapters that exist", () => {
+  const s = buildScript("admin", { ...none, killswitch: true }, { ...ctx, tun: true });
+  assert(s.includes("Get-NetAdapter -Name $_") && s.includes("foreach($ia in $al)") && s.includes("-and $al.Count -eq 0"));
+  assert(buildScript("admin", { ...none, killswitch: true }, { ...ctx, tun: false }).includes("if($false -and"));
+});
 ok("the encoded command stays under the Windows limit", () => assert(encode(buildScript("admin", all, ctx)).length < 24000));
 ok("time zones follow the exit country", () => { assert.strictEqual(tzFor("US"), "Eastern Standard Time"); assert.strictEqual(tzFor("de"), "W. Europe Standard Time"); assert.strictEqual(tzFor("zz"), null); });
 

@@ -103,8 +103,10 @@ async function shieldSet(on) {
       lastStatus = st;
       setTimeout(() => shield.check(st.exit || null).catch(() => {}), 20000); // writes shield-report.json for diagnosis
       const r = await shield.apply(o, tzFor(st.exit?.country_code || st.proxy?.country_code));
-      shield.state.active = r.ok; shield.persist();
-      if (!r.ok) { shield.state.active = false; shield.persist(); await shield.revertAll().catch(() => {}); }
+      // A single failed protection must not undo the others; only a run that did not happen at all does.
+      const dead = r.declined || (r.errors || []).some((e) => /no result|declined/.test(e));
+      shield.state.active = !dead; shield.persist();
+      if (dead) { shield.state.active = false; shield.persist(); await shield.revertAll().catch(() => {}); }
       return { ...r, stage: "apply", tz: !!o.timezone && !tzFor(st.exit?.country_code || st.proxy?.country_code) ? "unknown" : "" };
     }
     shield.state.active = false; shield.persist();

@@ -52,11 +52,12 @@ function snippets(ctx) {
       `Step dns {$k='HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient';if(-not $S.ContainsKey('dns_sm')){$S['dns_sm']=RegGet $k 'DisableSmartNameResolution';$S['dns_mc']=RegGet $k 'EnableMulticast'};RegSet $k 'DisableSmartNameResolution' 1 DWord;RegSet $k 'EnableMulticast' 0 DWord;Clear-DnsClientCache}`,
       `Step dns {if($S.ContainsKey('dns_sm')){$k='HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows NT\\DNSClient';RegBack $k 'DisableSmartNameResolution' $S['dns_sm'] DWord;RegBack $k 'EnableMulticast' $S['dns_mc'] DWord;Drop 'dns_sm';Drop 'dns_mc';Clear-DnsClientCache}}`],
     killswitch: [
-      `Step fw {if(-not $S.ContainsKey('fw_Domain')){foreach($p in Get-NetFirewallProfile){$S['fw_'+$p.Name]=[string]$p.DefaultOutboundAction};$S['fwcore']=@(Get-NetFirewallRule -DisplayName 'Core Networking - DNS (UDP-Out)' -ErrorAction SilentlyContinue|?{$_.Enabled -eq 'True'}|%{$_.Name})}
+      `Step fw {$al=@(${q(TUN_ADAPTER)},${q(LEGACY_ADAPTER)}|?{Get-NetAdapter -Name $_ -ErrorAction SilentlyContinue});if(${ctx.tun ? "$true" : "$false"} -and $al.Count -eq 0){throw 'the tunnel adapter was not found, so the kill switch was not turned on (it would cut your internet)'}
+if(-not $S.ContainsKey('fw_Domain')){foreach($p in Get-NetFirewallProfile){$S['fw_'+$p.Name]=[string]$p.DefaultOutboundAction};$S['fwcore']=@(Get-NetFirewallRule -DisplayName 'Core Networking - DNS (UDP-Out)' -ErrorAction SilentlyContinue|?{$_.Enabled -eq 'True'}|%{$_.Name})}
 Get-NetFirewallRule -Group MirzaShield -ErrorAction SilentlyContinue|Remove-NetFirewallRule
 $x=@(${exes});$svc=Get-CimInstance Win32_Service -Filter "DisplayName='Mirza Network Service' OR DisplayName='Arman VPN TUN'" -ErrorAction SilentlyContinue;if($svc){$m=[regex]::Match($svc.PathName,'^"?([^"]+?\\.exe)');if($m.Success){$x+=$m.Groups[1].Value}}
 foreach($e in $x){if(Test-Path $e){New-NetFirewallRule -DisplayName ('Mirza Shield: '+(Split-Path $e -Leaf)) -Group MirzaShield -Direction Outbound -Program $e -Action Allow -Profile Any|Out-Null}}
-foreach($ia in ${q(TUN_ADAPTER)},${q(LEGACY_ADAPTER)}){New-NetFirewallRule -DisplayName ('Mirza Shield: tunnel adapter '+$ia) -Group MirzaShield -Direction Outbound -InterfaceAlias $ia -Action Allow -Profile Any|Out-Null}
+foreach($ia in $al){New-NetFirewallRule -DisplayName ('Mirza Shield: tunnel adapter '+$ia) -Group MirzaShield -Direction Outbound -InterfaceAlias $ia -Action Allow -Profile Any|Out-Null}
 foreach($n in @($S['fwcore'])){Disable-NetFirewallRule -Name $n}
 Set-NetFirewallProfile -All -DefaultOutboundAction Block}`,
       `Step fw {if($S.ContainsKey('fw_Domain')){foreach($p in 'Domain','Private','Public'){$v=$S['fw_'+$p];if($v -in 'Allow','Block','NotConfigured'){Set-NetFirewallProfile -Name $p -DefaultOutboundAction $v};Drop ('fw_'+$p)}
@@ -128,7 +129,7 @@ class Shield {
 
   // Runs one scope; returns { ok, errors }.
   async run(scope, opts, tz) {
-    const ctx = { stateFile: this.stateFile, resultFile: this.resultFile, exes: this.exes, tz };
+    const ctx = { stateFile: this.stateFile, resultFile: this.resultFile, exes: this.exes, tz, tun: !!opts.tun };
     try { fs.rmSync(this.resultFile, { force: true }); } catch { /* none */ }
     const b64 = encode(buildScript(scope, opts, ctx));
     let r;
