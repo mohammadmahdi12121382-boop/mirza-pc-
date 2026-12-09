@@ -1,7 +1,7 @@
 {
   "name": "mirza",
   "productName": "Mirza",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Mirza — an open-source desktop client for Mozilla's proxy service",
   "main": "src/main.js",
   "author": "Mirza contributors",
