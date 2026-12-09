@@ -383,7 +383,8 @@ function paintSettings() {
     ${window.mirza ? `<div class="card"><h3>${esc(t("s_app"))}</h3>
       ${row(t("autostart"), "", sw("autostart", sh.autostart !== false))}${row(t("start_hidden"), "", sw("hidden", sh.startHidden))}
       ${row(t("on_close"), "", sel("closeAct", [["tray", t("close_tray")], ["quit", t("close_quit")]], sh.closeAction || "tray"))}
-      ${row(t("open_data"), "", `<button class="btn sm" id="openData">${esc(t("open"))}</button>`)}</div>` : ""}
+      ${row(t("open_data"), "", `<button class="btn sm" id="openData">${esc(t("open"))}</button>`)}
+      <div class="set"><div class="grow"><div class="t">${esc(t("upd_title"))}</div><div class="s" id="updSub">${esc(t("version"))} ${esc(S.shell?.version || "")}</div></div><button class="btn sm" id="updBtn">${esc(t("upd_check"))}</button></div></div>` : ""}
     <p class="sub" style="text-align:center">${esc(t("version"))} ${esc(S.shell?.version || "")} · engine ${esc(S.status?.version || "—")}</p>`;
   const patch = async (fn) => { try { const cfg = structuredClone(S.config); fn(cfg); await api("PUT", "/api/settings", { config: cfg }); S.config = cfg; toast(t("saved"), "good"); pollStatus(); } catch (e) { toast(e.message, "bad"); loadSettings(); } };
   const tog = (id, fn) => $("#" + id)?.addEventListener("click", (e) => { const b = e.currentTarget, n = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", n); fn(n); });
@@ -395,6 +396,7 @@ function paintSettings() {
   $("#region").onchange = (e) => patch((cfg) => { cfg.routing.region = e.target.value; if (e.target.value) cfg.routing.enabled = true; });
   tog("ads", (n) => patch((cfg) => { const r = new Set(cfg.routing.block || []); n ? r.add("geosite:category-ads-all") : r.delete("geosite:category-ads-all"); cfg.routing.block = [...r]; }));
   tog("autostart", (n) => window.mirza?.settings({ autostart: n })); tog("hidden", (n) => window.mirza?.settings({ startHidden: n }));
+  if (window.mirza?.update) updateUi();
   $("#closeAct")?.addEventListener("change", (e) => window.mirza?.settings({ closeAction: e.target.value })); $("#openData")?.addEventListener("click", () => window.mirza?.reveal());
 }
 function openAbout() {
@@ -411,3 +413,16 @@ function buildAll() { buildHome(); buildShield(); buildServers(); buildAccounts(
   $$("#p-home,#p-shield,#p-servers,#p-accounts,#p-logs,#p-settings").forEach((x) => x.classList.remove("on")); $("#p-home").classList.add("on");
   applyLang(); await pollStatus(); setInterval(pollStatus, 2000); startLogs();
 })();
+
+/* ---------------- app update button ---------------- */
+let updTimer = 0;
+async function updateUi() {
+  const b = $("#updBtn"), sub = $("#updSub"); if (!b) return clearTimeout(updTimer);
+  const u = await window.mirza.update.state().catch(() => ({ status: "error", error: "" }));
+  const map = { idle: ["upd_check", "upd_s_idle"], checking: ["upd_checking", "upd_s_checking"], latest: ["upd_check", "upd_s_latest"], downloading: ["upd_downloading", "upd_s_downloading"], ready: ["upd_install", "upd_s_ready"], error: ["upd_check", "upd_s_error"], unsupported: ["upd_check", "upd_s_unsupported"] };
+  const [bt, st] = map[u.status] || map.idle;
+  b.textContent = t(bt) + (u.status === "downloading" ? ` ${u.percent}%` : ""); b.disabled = ["checking", "downloading", "unsupported"].includes(u.status); b.classList.toggle("pri", u.status === "ready");
+  sub.textContent = `${t(st)}${u.version && u.status !== "latest" ? " " + u.version : ""}${u.status === "error" && u.error ? " (" + u.error + ")" : ""}`;
+  b.onclick = async () => { if (u.status === "ready") { window.mirza.update.install(); return; } await window.mirza.update.check(); updateUi(); };
+  clearTimeout(updTimer); if (["checking", "downloading"].includes(u.status)) updTimer = setTimeout(updateUi, 1000);
+}

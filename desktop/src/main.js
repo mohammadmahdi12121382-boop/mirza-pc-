@@ -136,6 +136,9 @@ if (!app.requestSingleInstanceLock()) { app.quit(); } else {
     Menu.setApplicationMenu(null);
     session.defaultSession.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
     loadSettings();
+    ipcMain.handle("update:state", () => updater.state());
+    ipcMain.handle("update:check", () => updater.check());
+    ipcMain.on("update:install", () => quit(true));
     ipcMain.handle("shell:info", () => ({ version: app.getVersion(), dataDir: DATA_DIR, settings }));
     ipcMain.on("shell:settings", (_e, patch) => saveSettings(patch || {}));
     ipcMain.on("shell:mode", (_e, mode) => setMode(String(mode)));
